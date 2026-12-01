@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T09:41:52.39655+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-11-28T15:48:01.105421+00:00",
+    "coverArtUpdatedAt": "2026-12-01T21:59:46.804851+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-11-28T15:48:01.095615+00:00",
+      "deployedAt": "2026-12-01T21:59:46.792316+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.53.0",
+      "engineVersion": "1.55.0",
       "deployWarning": null
     },
     "description": "Bid for tricks, follow suit, and use spades as trump to help your partnership meet its contract.",
@@ -36,19 +36,19 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-11-28T15:48:01.390Z",
-  "sourceCommit": "6d412a1b22e0c7ccd13bcbee87a980c0ed243d62",
-  "bytesReceived": 1194135,
-  "archiveSha256": "f51cfebd1c113b16969aa28dcf162076e43c561bc4159e3e469c42131064c56e",
+  "publishedAt": "2026-12-01T21:59:46.903Z",
+  "sourceCommit": "104ab9b2e9b63ef7b44f2c848e9af27afe00524b",
+  "bytesReceived": 1194077,
+  "archiveSha256": "167c866a7d46be6465fdfcb5469a45741c6d89cb78d6b720be8e946b4c6a9e77",
   "indexSha256": "4f9d5a06e3e6ce26b935ff1f3aac25602c8bc623269a28b83a38c43151985b90",
   "result": {
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 1194135,
+    "bytesReceived": 1194077,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.53.0",
+    "engineVersion": "1.55.0",
     "deployWarning": null
   },
   "liveVerification": {
