@@ -1,0 +1,14 @@
+# viewport 1280x800@1
+until 600 Press New Game
+frames 20
+click =Nil Table
+until 150 Choose Blind Nil or reveal your hand.
+frames 12
+click =Blind Nil
+until 600 Your turn
+repeat 4500 until Round 1 scored
+  key Enter 1
+  frames 12
+end
+expect South (You): Blind Nil (
+save blind-nil-desktop-scored

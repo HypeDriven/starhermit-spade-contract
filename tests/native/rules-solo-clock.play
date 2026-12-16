@@ -1,0 +1,17 @@
+# Table rules: Solo, Mirror-free book bids, a 7 s clock; four scores show and the clock runs.
+# viewport 1280x800@1
+until 600 Press New Game
+frames 20
+click =Table rules
+frames 10
+save rules-open
+click =Mode: Partners
+click =Bids: 0–3
+click =Clock: Off
+click =Start match
+until 150 Your bid
+expect Time left
+click =4
+until 600 Your turn
+expect Bids:
+save solo-play

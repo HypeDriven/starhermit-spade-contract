@@ -1,0 +1,16 @@
+# viewport 390x844@3
+until 600 Press New Game
+frames 20
+touch =Nil Table
+until 150 Choose Blind Nil or reveal your hand.
+frames 12
+save nil-phone-hidden
+touch =Reveal hand
+until 120 Your bid
+frames 12
+save nil-phone-revealed
+touch =Nil
+until 600 Your turn
+until 120 South (You): Nil
+frames 12
+save nil-phone-committed

@@ -76,8 +76,10 @@ for (const v of views) {
   const press = async (name, last = false) => {
     const el = last ? page.getByRole('button', { name, exact: true }).last() : find(name);
     await el.waitFor({ timeout: 15000 });
-    const b = await el.boundingBox();
+    let b = await el.boundingBox();
+    for (let i = 0; !b && i < 40; i++) { await page.waitForTimeout(100); b = await el.boundingBox(); }
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    if (cdp && y > v.viewport.height - 2) { await el.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(250); return; }
     if (cdp) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
       await page.waitForTimeout(80);
@@ -90,7 +92,8 @@ for (const v of views) {
   const tapCard = async (which) => {
     const el = handCard(which);
     await el.waitFor({ timeout: 15000 });
-    const b = await el.boundingBox();
+    let b = await el.boundingBox();
+    for (let i = 0; !b && i < 40; i++) { await page.waitForTimeout(100); b = await el.boundingBox(); }
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
     if (cdp) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
@@ -149,7 +152,7 @@ for (const v of views) {
       await shot('trick');
     }
     reached = true;
-  } catch (e) { problems.push(`play: ${String(e.message || e).split('\n')[0]}`); await shot('failed'); }
+  } catch (e) { problems.push(`play: ${String(e.message || e).split('\n')[0]}`); await shot('failed'); try { const t = await page.locator('body').innerText(); problems.push('page: ' + t.replace(/\s+/g, ' ').slice(0, 400)); } catch (_e) { /* ignore */ } }
   const state = await page.evaluate(() => document.documentElement.dataset.starhermit ?? '');
   const ok = started && state === 'running' && problems.length === 0 && reached;
   failed ||= !ok;

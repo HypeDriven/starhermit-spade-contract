@@ -1,8 +1,8 @@
 # Spade Contract — specification
 
 Spade Contract is a Spades-style team trick-taking card game for one player and three AI seats, set in an
-observatory card room. It is a StarHermit engine script game (TypeScript on the host API, engine 1.55.0,
-`engine.minor=55`): one package played natively by the StarHermit client and in browsers by the engine's
+observatory card room. It is a StarHermit engine script game (TypeScript on the host API, engine 1.57.0,
+`engine.minor=57`): one package played natively by the StarHermit client and in browsers by the engine's
 web runtime (the loader `index.html` that `npm run package` writes).
 
 ## Rules (rules.js)
@@ -14,16 +14,51 @@ web runtime (the loader `index.html` that `npm run package` writes).
   of its two bids.
 - South leads the first trick; the winner of a trick leads the next. You must follow the led suit if you
   can. Spades are always trump: the highest spade, else the highest card of the led suit, wins.
-- Scoring: a team that takes at least its contract scores +10 per trick bid and +1 per extra trick (extra
+- Scoring (default options): a team that takes at least its contract scores +10 per trick bid and +1 per extra trick (extra
   tricks are counted as bags); a team that misses scores −10 per trick bid. After five rounds the higher
   score wins (or a tie).
 - AI: bids from trump length and high cards; plays lead the cheapest non-trump, duck under a winning
   partner, otherwise win as cheaply as possible or throw the cheapest card.
+- The optional Nil Table adds Nil after the hand is revealed and Blind Nil before it is revealed.
+  Zero tricks earns 100 points on Nil or 200 on Blind Nil. Any trick loses that amount.
+  Failed Nil tricks add bags without filling the partner’s contract. The Classic board keeps its own scores.
+
+### Table rules
+
+The Table rules dialog (a side panel button between matches and a button in How to play at any time; starting from it replaces the current match like New Game) sets options that every new match
+uses; matches store only the non-default options in `match.opts`, so older saves and default matches play
+exactly as before. The Classic board (default options) alone posts to the leaderboard.
+
+- Bids: 0–3 (default) or 0–13 book bids; the contract is still the sum of the partners' bids.
+- Bag penalty: every 10 bags cost 100 points and the bag count rolls back by 10.
+- Play to: five hands (default) or the first side to reach 200, 300 or 500 at the end of a hand (a tie at the
+  top plays another hand; after 20 hands the leader wins).
+- Mode: Partners (default) or Solo, where each seat scores its own bid with the same trump and follow-suit
+  rules; the score panel then shows four scores.
+- Bidding: Free (default); Mirror locks a bid to the spades dealt; Whiz allows only Nil or the exact spade
+  count; Suicide makes one partner bid Nil and the other at least 4 (partnership only). Mirror, Whiz and
+  Suicide use bids up to 13. Nil scores 100 under Whiz and Suicide, as on the Nil Table.
+- Deck: Standard, Joker-Joker-Ace, or Joker-Joker-Deuce-Ace. The jokers are the two top spades (big joker
+  over little joker); the 2♥ and 2♦ leave the pack so 52 cards deal evenly, and in the deuce deck the 2♠
+  ranks between the little joker and the ace.
+- Quick match: three hands of seven cards each, for a match of a couple of minutes.
+- Boston: a side that takes all 13 tricks wins the match at once.
+- Clock: off, 7, 15, 30 or 60 seconds for each of your bids and plays. When it runs out a bid becomes the
+  minimum legal bid (Nil when available) and a play becomes the AI's choice among the legal cards.
+- Knockout (also a button beside Nil Table between matches): 16 partnerships over four rounds (Round of 16, Quarterfinal, Semifinal, Final) for play-money
+  prizes (0, 50, 100, 200 chips for going out in rounds 1–4, 500 for the title). You play your table; the
+  AI seats play the other tables to completion. A tied match advances your team. The knockout is part of the
+  save, and its Next round button starts the next stage.
+- Drills (Bid, Nil, Bag): one hand of five cards each. The coach line after the hand compares your bid with
+  the AI's, judges the Nil, or reports the bag penalty (bag drills start both sides at 8 bags with the
+  penalty on). Drills never post a score.
+- Human partnership tables are not offered: they need a server-hosted multiplayer container and three other
+  players.
 
 ## Pacing (native/game.ts)
 
-AI steps are timed on the runtime's fixed steps (60 a second): 650 ms per AI bid or card, 1.1 s to show a
-finished trick (the winning card outlined, "X wins the trick."), 2.5 s on the round's scored line
+AI steps are timed on the runtime's fixed steps (60 a second): 450 ms per AI bid or card, 0.8 s to show a
+finished trick (the winning card outlined, "X wins the trick."), 2 s on the round's scored line
 ("A: bid 3, took 4 (+31) · B: …") before the next deal. A new match cancels any pending step.
 
 ## Screens and layout (native/screens.ts, native/table.ts)
@@ -106,7 +141,7 @@ reduced motion and high contrast follow the runtime's options.
 - Migration: the browser build's cloud slot (`game:<slug>`, `{ version: 1, savedAt, match, checksum }`)
   shows as foreign; a valid checksum's match is merged in the same way and the slot replaced once. The old
   settings-KV keys (muted, volume, graphics) are removed. Guests' old browser localStorage cannot migrate.
-- Leaderboard: signed in, every finished match posts your team's (Team A) final score through
+- Leaderboard: signed in, a finished Classic match posts your team's (Team A) final score through
   `score-script.js` (declared `server=score-script.js`; a practice session whose socket carries
   `{ type: 'result', scores: { 'high-score': n } }`, range-checked to −1000…1000 on the integer "Match score"
   board). The Results box shows "Leaderboard rank: #N" (or posted / not posted). Solo scores are
@@ -140,12 +175,12 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.57.0
 
-Browser play uses the StarHermit 1.55.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.57.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+Graphics Options exposes the engine’s Auto and Custom modes. Auto can start from a platform recommendation for similar hardware or use local detection. Custom lets players reduce individual effects.

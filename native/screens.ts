@@ -42,6 +42,7 @@ import * as table from "./table.ts";
 
 export const view = {
   help: false,
+  rules: false,
   helpOpened: -1,
 };
 let look: Look | null = null;
@@ -116,6 +117,7 @@ export function drawScreens(): void {
     }, { width: L.W, height: L.H, spacing: 0 });
   });
   helpDialog(L);
+  rulesDialog(L);
   // the sparks over everything (a widget that takes no pointer)
   ui.place("fx-sparks", { anchor: "top-start" }, () => { ui.widget("", { role: "none", size: { width: 0, height: 0 }, draw: () => fx.drawSparks() }); });
   autoFocus(L);
@@ -145,9 +147,21 @@ function closeHelp(): void {
   view.help = false;
   ui.setFocus(null);
 }
+export function openRules(): void {
+  audio.play("uiOpen");
+  view.rules = true;
+  view.helpOpened = frame().frame;
+  ui.setFocus("rules-close");
+}
+function closeRules(): void {
+  if (!view.rules) return;
+  audio.play("uiClick");
+  view.rules = false;
+  ui.setFocus(null);
+}
 export function closeDialog(): boolean {
-  if (!view.help || frame().frame === view.helpOpened) return false;
-  closeHelp();
+  if ((!view.help && !view.rules) || frame().frame === view.helpOpened) return false;
+  if (view.rules) closeRules(); else closeHelp();
   return true;
 }
 function signIn(): void { audio.play("uiClick"); void platform.requestSignIn(); }
@@ -290,8 +304,9 @@ function content(L: Layout): void {
 
 function scorePanel(L: Layout, width: number, height: number | null): void {
   const m = game.state.match;
-  const vals = [m ? m.scores[0] : 0, m ? m.scores[1] : 0];
-  const labels = [T("Team A (South / North)"), T("Team B (West / East)")];
+  const count = m ? m.scores.length : 2;
+  const vals = Array.from({ length: count }, (_v, i) => (m ? m.scores[i]! : 0));
+  const labels = vals.map((_v, i) => game.scorerLabel(i));
   const valCls = look?.bloom ? "score-value-glow" : "score-value";
   const small = L.narrow || L.mode === "land";
   const labelCls = small ? "score-label-small" : "score-label";
@@ -308,11 +323,13 @@ function scorePanel(L: Layout, width: number, height: number | null): void {
     }, { width: w, align: "center", ...(L.mode === "wide" ? { padding: { top: 6, bottom: 6 } } : {}) });
   };
   const r = ui.style(__l10nStyle(panelClass()), __l10nStyle({ padding: pad, ...(height != null ? { height } : {}), width })).column(T("Score summary"), () => {
-    if (L.mode === "wide") { scoreRow(0, inner); scoreRow(1, inner); return; }
+    if (L.mode === "wide") { vals.forEach((_v, i) => scoreRow(i, inner)); return; }
     const gap = small ? 12 : 18;
-    // compact: side by side; phones and landscape share the line equally
+    // compact: side by side (two a line); phones and landscape share the line equally
     const half = (inner - gap) / 2;
-    ui.row("score-rows", () => { scoreRow(0, half); scoreRow(1, half); }, { spacing: gap, align: "center" });
+    for (let r = 0; r < vals.length; r += 2) {
+      ui.row(`score-rows-${r}`, () => { scoreRow(r, half); scoreRow(r + 1, half); }, { spacing: gap, align: "center" });
+    }
   }, { spacing: 0 });
   track("score", r);
 }
@@ -347,6 +364,23 @@ function sideContent(L: Layout, w: number): void {
   gapH(land ? 2 : 6);
   para(game.statusLine(), w, "status-text", "bid-status");
   gapH(land ? 6 : 10);
+  if (!m || m.over) {
+    const starts: Btn[] = [
+      { id: "btn-nil-table", text: T("Nil Table"), act: () => game.newMatch("nil") },
+      { id: "btn-table-rules", text: T("Table rules"), act: openRules },
+      { id: "btn-knockout", text: T("Knockout"), act: game.newKnockout },
+    ];
+    if (m?.ko && game.state.koNext) starts.unshift({ id: "btn-ko-next", text: T("Next round"), primary: true, act: game.koNextRound });
+    const startRows = wrapRows(starts, (b) => btnW(b, L), w, 8);
+    ui.column("start-buttons", () => {
+      startRows.forEach((row, ri) => ui.row(`start-row-${ri}`, () => { for (const b of row) button(b, L); }, { spacing: 8 }));
+    }, { spacing: 8 });
+    gapH(land ? 6 : 10);
+  }
+  const koLine = game.state.koLine?.();
+  if (koLine) { para(koLine, w, "status-text", "ko-line"); gapH(land ? 4 : 8); }
+  const left = game.clockLeft();
+  if (left !== null) { para(T("Time left: {n}s", { n: left }), w, "status-text", "clock-line"); gapH(land ? 4 : 8); }
   if (rs) {
     const items = Rules.SEATS.map((_s, seat) => T("{seat}: {n}", { seat: game.seatLabel(seat), n: rs.tricksWon[seat]! }));
     const rows = wrapRows(items, (t) => textW(t, "trick-item"), w, 12);
@@ -371,12 +405,24 @@ function sideContent(L: Layout, w: number): void {
   }
   if (game.humanBidding()) {
     const names = [T("Pass (0)"), T("Bid 1"), T("Bid 2"), T("Bid 3")];
-    const bids: Btn[] = names.map((text, n) => ({ id: `bid-${n}`, text, primary: n > 0, act: () => game.onBid(n) }));
+    const choices = Rules.bidChoices(m!, game.HUMAN);
+    const bids: Btn[] = game.handHidden() ? [
+      { id: "bid-blind-nil", text: game.bidLabel("blind-nil"), act: () => game.onBid("blind-nil") },
+      { id: "bid-reveal", text: T("Reveal hand"), primary: true, act: game.revealHand },
+    ] : choices.map((c) => typeof c === "string"
+      ? { id: `bid-${c}`, text: game.bidLabel(c), act: () => game.onBid(c) }
+      : { id: `bid-${c}`, text: names[c] ?? String(c), primary: c > 0, act: () => game.onBid(c) });
     const rows = wrapRows(bids, (b) => btnW(b, L), w, 8);
     ui.column("bids", () => {
       rows.forEach((row, ri) => ui.row(`bid-row-${ri}`, () => { for (const b of row) button(b, L); }, { spacing: 8 }));
     }, { spacing: 8 });
     gapH(land ? 6 : 10);
+  }
+  if (rs?.phase === "scored") {
+    for (const entry of game.state.nilResults) para(game.nilResultLabel(entry), w, "status-text", `nil-result-${entry.seat}`);
+  } else if (rs?.phase === "play" && m && Rules.nilActive(m)) {
+    const bidders = rs.bids.flatMap((bid, seat) => typeof bid === "string" ? [`${game.seatLabel(seat)}: ${game.bidLabel(bid)}`] : []);
+    if (bidders.length) para(bidders.join(" · "), w, "status-text", "nil-bidders");
   }
   hand(L, w);
 }
@@ -384,7 +430,7 @@ function sideContent(L: Layout, w: number): void {
 /** Your hand (#card-area): one button per card, wrapping and centred; blocked cards stay pressable (they explain the follow-suit rule). */
 function hand(L: Layout, w: number): void {
   const m = game.state.match, rs = m?.roundState;
-  if (!m || !rs) return;
+  if (!m || !rs || game.handHidden()) return;
   const cards = rs.hands[game.HUMAN]!;
   if (!cards.length) return;
   const playing = rs.phase === "play";
@@ -422,11 +468,11 @@ let focusedVersion = -1;
 /** On your bid or your turn, the focus starts on the first bid / playable card (keyboard and pad play); not for touch. */
 function autoFocus(L: Layout): void {
   const v = game.state.version;
-  if (v === focusedVersion || view.help) return;
+  if (v === focusedVersion || view.help || view.rules) return;
   const touch = primaryPointer() === "coarse" || L.narrow;
   if (game.humanBidding()) {
     focusedVersion = v;
-    if (!touch) ui.setFocus("bid-0");
+    if (!touch) ui.setFocus(game.handHidden() ? "bid-reveal" : `bid-${Rules.bidChoices(game.state.match!, game.HUMAN)[0]}`);
     return;
   }
   if (game.humanPlaying()) {
@@ -435,6 +481,67 @@ function autoFocus(L: Layout): void {
     const first = Rules.legalPlays(m, game.HUMAN)[0];
     if (!touch && first !== undefined) ui.setFocus(`card-${game.cardText(rs.hands[game.HUMAN]![first]!)}`);
   }
+}
+
+// ------------------------------------------------------------------ Table rules
+const RULE_VALUES: Record<string, () => string> = {
+  nil: () => game.rules.nil ? T("On") : T("Off"),
+  maxBid: () => game.rules.maxBid === 3 ? T("0–3") : T("0–13"),
+  bagPenalty: () => game.rules.bagPenalty ? T("On") : T("Off"),
+  target: () => game.rules.target ? T("{n} points", { n: game.rules.target }) : T("5 hands"),
+  solo: () => game.rules.solo ? T("Solo") : T("Partners"),
+  bidRule: () => ({ free: T("Free"), mirror: T("Mirror"), whiz: T("Whiz"), suicide: T("Suicide") })[game.rules.bidRule],
+  deck: () => ({ std: T("Standard"), jja: T("Joker, Joker, Ace"), jjda: T("Joker, Joker, Deuce, Ace") })[game.rules.deck],
+  boston: () => game.rules.boston ? T("On") : T("Off"),
+  quick: () => game.rules.quick ? T("On") : T("Off"),
+  clock: () => game.rules.clock ? T("{n} s", { n: game.rules.clock }) : T("Off"),
+};
+function ruleButtons(): Btn[] {
+  const row = (key: keyof typeof game.rules, label: string): Btn => ({
+    id: `rule-${key}`, text: `${label}: ${RULE_VALUES[key]!()}`, act: () => { audio.play("uiClick"); game.cycleRule(key); },
+  });
+  return [
+    row("nil", T("Nil Table")), row("maxBid", T("Bids")), row("bagPenalty", T("Bag penalty")), row("target", T("Play to")),
+    row("solo", T("Mode")), row("bidRule", T("Bidding")), row("deck", T("Deck")), row("boston", T("Boston")), row("clock", T("Clock")), row("quick", T("Quick match")),
+  ];
+}
+function rulesDialog(L: Layout): void {
+  if (!view.rules) return;
+  const w = Math.min(520, L.W - 32);
+  const stillOpen = ui.dialog("Table rules", "", true, () => {
+    ui.style(__l10nStyle("dialog-panel")).column("rules-panel", () => {
+      ui.style(__l10nStyle("dialog-head")).row("rules-head", () => {
+        ui.style(__l10nStyle("dialog-title")).id("rules-title").label(T("Table rules"));
+        ui.spacer();
+        if (ui.style(__l10nStyle("btn")).id("rules-close").button(T("Close"))) pressed.push(closeRules);
+      }, { width: w - 2, align: "center" });
+      const start = (act: () => void): (() => void) => () => { closeRules(); act(); };
+      const groups: Btn[][] = [
+        ruleButtons(),
+        [{ id: "btn-rules-start", text: T("Start match"), primary: true, act: start(() => game.newMatch()) },
+          { id: "btn-rules-knockout", text: T("Knockout"), act: start(game.newKnockout) }],
+        [{ id: "btn-drill-bid", text: T("Bid drill"), act: start(() => game.newDrill("bid")) },
+          { id: "btn-drill-nil", text: T("Nil drill"), act: start(() => game.newDrill("nil")) },
+          { id: "btn-drill-bags", text: T("Bag drill"), act: start(() => game.newDrill("bags")) }],
+      ];
+      const bodyW = w - 30;
+      const body = (): void => {
+        track("rules-body", ui.column("rules-body", () => {
+          groups.forEach((g, gi) => {
+            if (gi) gapH(10);
+            const rows = wrapRows(g, (b) => btnW(b, L), bodyW, 8);
+            rows.forEach((row, ri) => ui.row(`rules-row-${gi}-${ri}`, () => { for (const b of row) button(b, L); }, { spacing: 8 }));
+          });
+          gapH(10);
+          ui.style(__l10nStyle("dialog-text")).id("rules-note").paragraph(T("Knockout: 16 partnerships, four rounds, play money. Drills: short hands with a coach."), bodyW);
+        }, { width: w - 2, spacing: 8, padding: { top: 12, bottom: 12, start: 14, end: 14 } }));
+      };
+      const maxBody = L.H - 48 - H("rules-head", 66);
+      if (H("rules-body", 0) > maxBody) ui.scrollArea("rules-scroll", { width: w - 2, height: maxBody }, body);
+      else body();
+    }, { width: w, spacing: 0 });
+  });
+  if (!stillOpen && frame().frame > view.helpOpened) pressed.push(closeRules);
 }
 
 // ------------------------------------------------------------------ How to play
@@ -458,12 +565,20 @@ function helpDialog(L: Layout): void {
           T("Highest trump — or highest card of the led suit — wins the trick; the winner leads next."),
           T("Make your contract: +10 per trick bid, +1 per extra trick. Miss it: −10 per trick bid."),
           T("After five rounds the team with the higher score wins."),
+          T("In the Nil Table, take no tricks for +100 on Nil or +200 on Blind Nil. If you take a trick, lose that amount instead."),
+          T("Blind Nil must be bid before you look. Tricks taken on a failed Nil count as bags only."),
+          T("Table rules change the bids, bags, target score, scoring, deck and clock. Knockout and drills are there too."),
         ].map((t) => `• ${t}`),
       ];
       const bodyW = w - 30;
       const body = (): void => {
         track("help-body", ui.column("help-body", () => {
           lines.forEach((t, i) => { if (i) gapH(i === 1 ? 10 : 6); ui.style(__l10nStyle("dialog-text")).id(`help-${i}`).paragraph(t, bodyW); });
+          gapH(10);
+          ui.row("help-buttons", () => {
+            button({ id: "btn-help-nil-table", text: T("Nil Table"), act: () => { closeHelp(); game.newMatch("nil"); } }, L);
+            button({ id: "btn-help-rules", text: T("Table rules"), act: () => { closeHelp(); openRules(); } }, L);
+          }, { spacing: 8 });
         }, { width: w - 2, spacing: 0, padding: { top: 12, bottom: 12, start: 14, end: 14 } }));
       };
       const maxBody = L.H - 48 - H("help-head", 66);

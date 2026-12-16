@@ -1,0 +1,15 @@
+until 300 Press New Game
+frames 30
+click =Settings
+until 120 =More settings
+frames 15
+click =More settings
+until 120 =Graphics
+frames 15
+click =Graphics
+until 150 =Auto
+click =Auto
+until 120 =Custom
+click =Custom
+until 120 =Shadows
+expect =Anti-aliasing

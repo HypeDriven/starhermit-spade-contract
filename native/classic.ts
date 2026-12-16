@@ -7,12 +7,15 @@ import { loadClassic } from "starhermit:script";
 for (const f of ["rules.js", "store.js"]) loadClassic(f);
 
 export type Suit = "S" | "H" | "D" | "C";
-export interface Card { suit: Suit; rank: string }
+export interface Card { suit: Suit; rank: string; tv?: number }
 export interface Play { seat: number; card: Card }
+export type NilBid = "nil" | "blind-nil";
+export type Bid = number | NilBid;
 export interface RoundState {
   phase: "bid" | "play" | "scored";
   currentBidder: number;
-  bids: (number | null)[];
+  bids: (Bid | null)[];
+  handRevealed?: boolean;
   hands: Card[][];
   leadSuit: Suit | null;
   trick: Play[];
@@ -20,22 +23,41 @@ export interface RoundState {
   currentSeat: number;
   lastTrickWinner: number;
 }
+export type BidRule = "free" | "mirror" | "whiz" | "suicide";
+export type DeckKind = "std" | "jja" | "jjda";
+export interface MatchOpts {
+  maxBid?: number; target?: number; solo?: boolean; bidRule?: BidRule; deck?: DeckKind; boston?: boolean;
+  clock?: number; rounds?: number; handSize?: number; drill?: "bid" | "nil" | "bags";
+}
+export interface Knockout { seed: number; stage: number; alive: number[]; opp: number; purse: number; next?: boolean }
 export interface Match {
-  seed: number; round: number; scores: [number, number]; bags: [number, number];
+  seed: number; round: number; scores: number[]; bags: number[];
+  table?: "nil"; bagPenalty?: boolean; opts?: MatchOpts; ko?: Knockout;
   over: boolean; winner: number; endReason: string; tick: number; roundState: RoundState | null;
 }
-export interface TeamResult { contract: number; taken: number; delta: number; total: number }
-export interface RoundResult { round: number; teams: TeamResult[]; gameOver: boolean; winner: number }
+export interface TeamResult { contract: number; taken: number; delta: number; total: number; bagPenalty?: number }
+export interface NilResult { seat: number; bid: NilBid; delta: number }
+export interface RoundResult { round: number; teams: TeamResult[]; gameOver: boolean; winner: number; nilResults?: NilResult[]; boston?: number }
 
 interface RulesApi {
   SUITS: Suit[]; RANKS: string[]; SEATS: string[]; ROUNDS_PER_MATCH: number;
   teamOf(seat: number): number;
-  createMatch(seed?: number): Match;
+  createMatch(seed?: number, table?: "nil", options?: MatchOpts & { bagPenalty?: boolean; bags?: number[] }): Match;
+  bidChoices(m: Match, seat: number): Bid[];
+  aiBidFor(m: Match, seat: number): Bid;
+  groupsOf(m: Match): number[][];
+  nilActive(m: Match): boolean;
+  simulate(m: Match): Match;
+  cardValue(c: Card): number;
+  MAX_TARGET_ROUNDS: number;
+  CLOCKS: number[];
   dealRound(m: Match): RoundState | null;
   legalPlays(m: Match, seat: number): number[];
   isLegal(m: Match, seat: number, idx: number): boolean;
-  placeBid(m: Match, seat: number, bid: number): (number | null)[];
-  aiBid(hand: Card[]): number;
+  placeBid(m: Match, seat: number, bid: Bid): (Bid | null)[];
+  revealHand(m: Match): boolean;
+  contractBid(bid: Bid | null): number;
+  aiBid(hand: Card[], nilAllowed?: boolean, maxBid?: number): Bid;
   trickWinner(trick: Play[]): number;
   playCard(m: Match, seat: number, idx: number): { card: Card; completed: { winner: number; team: number } | null };
   collectTrick(m: Match): RoundResult | null;

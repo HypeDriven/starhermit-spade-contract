@@ -50,6 +50,8 @@ test('sanitizeMatch refuses broken snapshots', () => {
   const m = JSON.parse(JSON.stringify(matchAt(3, 5)));
   assert.ok(St.sanitizeMatch(m, R));
   assert.equal(St.sanitizeMatch(null, R), null);
+  assert.ok(St.sanitizeMatch({ ...m, bagPenalty: true }, R));
+  assert.equal(St.sanitizeMatch({ ...m, bagPenalty: 'yes' }, R), null);
   assert.equal(St.sanitizeMatch({ ...m, seed: 'x' }, R), null);
   const bad = JSON.parse(JSON.stringify(m));
   bad.roundState.hands[0][0] = { suit: 'X', rank: 'A' };
@@ -57,6 +59,26 @@ test('sanitizeMatch refuses broken snapshots', () => {
   const bad2 = JSON.parse(JSON.stringify(m));
   bad2.roundState.bids[1] = 7;
   assert.equal(St.sanitizeMatch(bad2, R), null);
+});
+
+test('save checks preserve the Nil Table reveal and commit states', () => {
+  const m = R.createMatch(3, 'nil');
+  R.dealRound(m);
+  const snapshot = () => JSON.parse(JSON.stringify(m));
+  assert.equal(St.sanitizeMatch(snapshot(), R).roundState.handRevealed, false);
+  assert.equal(R.revealHand(m), true);
+  assert.equal(St.sanitizeMatch(snapshot(), R).roundState.handRevealed, true);
+  R.placeBid(m, 0, 'nil');
+  assert.equal(St.sanitizeMatch(snapshot(), R).roundState.bids[0], 'nil');
+  const forged = snapshot();
+  forged.roundState.handRevealed = false;
+  assert.equal(St.sanitizeMatch(forged, R), null);
+  R.dealRound(m);
+  R.placeBid(m, 0, 'blind-nil');
+  const locked = St.sanitizeMatch(snapshot(), R);
+  assert.equal(locked.roundState.bids[0], 'blind-nil');
+  assert.equal(locked.roundState.handRevealed, false);
+  assert.equal(St.sanitizeMatch({ ...snapshot(), table: undefined }, R), null);
 });
 
 test('pickMatch keeps the snapshot with more progress', () => {
@@ -73,4 +95,21 @@ test('pickMatch keeps the snapshot with more progress', () => {
 
 test('canon ignores key order', () => {
   assert.equal(St.canon({ b: 1, a: [1, { y: 2, x: 1 }] }), St.canon({ a: [1, { x: 1, y: 2 }], b: 1 }));
+});
+
+test('saves carry table options and reject malformed ones', () => {
+  const m = R.createMatch(5, 'nil', { maxBid: 13, solo: true, deck: 'jjda', target: 200, bagPenalty: true });
+  R.dealRound(m);
+  assert.ok(St.sanitizeMatch(JSON.parse(JSON.stringify(m)), R));
+  const bad = JSON.parse(JSON.stringify(m));
+  bad.opts.bidRule = 'cheat';
+  assert.equal(St.sanitizeMatch(bad, R), null);
+  const wrong = JSON.parse(JSON.stringify(m));
+  wrong.scores = [0, 0];
+  assert.equal(St.sanitizeMatch(wrong, R), null);
+  const ko = R.createMatch(5);
+  ko.ko = { seed: 1, stage: 1, alive: [0, 1, 2, 3, 4, 5, 6, 7], opp: 1 };
+  assert.ok(St.sanitizeMatch(JSON.parse(JSON.stringify(ko)), R));
+  ko.ko.alive = [0, 1];
+  assert.equal(St.sanitizeMatch(ko, R), null);
 });

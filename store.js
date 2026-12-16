@@ -76,20 +76,43 @@ function pickMatch(a, b, preferB) {
 function sanitizeMatch(m, Rules) {
   if (!m || typeof m !== 'object') return null;
   if (typeof m.seed !== 'number' || !isFinite(m.seed)) return null;
-  if (typeof m.round !== 'number' || !Array.isArray(m.scores) || m.scores.length !== 2) return null;
+  if (typeof m.round !== 'number' || !Array.isArray(m.scores) || (m.scores.length !== 2 && m.scores.length !== 4)) return null;
+  if (m.opts !== undefined) {
+    if (!m.opts || typeof m.opts !== 'object' || Array.isArray(m.opts)) return null;
+    const clean = Rules.normOpts(m.opts);
+    if (canon(clean) !== canon(m.opts)) return null;
+  }
+  const solo = !!(m.opts && m.opts.solo);
+  if (m.scores.length !== (solo ? 4 : 2)) return null;
+  if (!m.scores.every((v) => typeof v === 'number' && isFinite(v))) return null;
+  if (m.ko !== undefined) {
+    const k = m.ko;
+    if (!k || typeof k !== 'object' || !Number.isInteger(k.stage) || k.stage < 0 || k.stage > 3 ||
+        !Array.isArray(k.alive) || k.alive.length !== (16 >> k.stage) || !k.alive.every((v) => Number.isInteger(v) && v >= 0 && v < 16) ||
+        (k.next !== undefined && typeof k.next !== 'boolean') || !Number.isInteger(k.opp) || typeof k.seed !== 'number' || !isFinite(k.seed)) return null;
+  }
   if (typeof m.over !== 'boolean' || typeof m.tick !== 'number') return null;
+  if (m.table !== undefined && m.table !== 'nil') return null;
+  if (m.bagPenalty !== undefined && m.bagPenalty !== true) return null;
   const rs = m.roundState;
   if (rs === null) return m.round >= 0 && !m.over ? m : null;
   if (typeof rs !== 'object') return null;
   const suits = Rules.SUITS;
   const ranks = Rules.RANKS;
   const seatIdx = (v) => typeof v === 'number' && v >= 0 && v <= 3 && (v | 0) === v;
-  const cardOk = (c) => c && suits.indexOf(c.suit) !== -1 && ranks.indexOf(c.rank) !== -1;
+  const cardOk = (c) => c && suits.indexOf(c.suit) !== -1 && (ranks.indexOf(c.rank) !== -1 ||
+    ((c.rank === 'BJ' || c.rank === 'LJ') && c.suit === 'S')) && (c.tv === undefined || (typeof c.tv === 'number' && c.tv > 0 && c.tv <= 200));
   if (['bid', 'play', 'scored'].indexOf(rs.phase) === -1) return null;
   if (!seatIdx(rs.currentBidder) || !seatIdx(rs.currentSeat)) return null;
   if (typeof rs.lastTrickWinner !== 'number' || rs.lastTrickWinner < -1 || rs.lastTrickWinner > 3) return null;
   if (!Array.isArray(rs.bids) || rs.bids.length !== 4) return null;
-  if (!rs.bids.every((b) => b === null || (b >= 0 && b <= 3))) return null;
+  const nilTable = m.table === 'nil';
+  const nilOn = nilTable || !!(m.opts && (m.opts.bidRule === 'whiz' || m.opts.bidRule === 'suicide'));
+  const maxBid = (m.opts && m.opts.maxBid) || 3;
+  if (!rs.bids.every((b, seat) => b === null || (Number.isInteger(b) && b >= (nilOn ? 1 : 0) && b <= maxBid) ||
+      (nilOn && b === 'nil') || (nilTable && b === 'blind-nil' && seat === 0))) return null;
+  if (nilTable && (typeof rs.handRevealed !== 'boolean' ||
+      (!rs.handRevealed && (rs.phase !== 'bid' || (rs.bids[0] !== null && rs.bids[0] !== 'blind-nil'))))) return null;
   if (!Array.isArray(rs.tricksWon) || rs.tricksWon.length !== 4) return null;
   if (!Array.isArray(rs.hands) || rs.hands.length !== 4) return null;
   if (!rs.hands.every((h) => Array.isArray(h) && h.every(cardOk))) return null;

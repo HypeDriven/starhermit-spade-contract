@@ -1,0 +1,20 @@
+# The knockout starts at the Round of 16; a bag drill (opened from Help mid-match) ends with a coach line.
+# viewport 1280x800@1
+until 600 Press New Game
+frames 20
+click =Knockout
+until 150 Round of 16
+save ko-start
+click =Help
+frames 10
+click =Table rules
+frames 10
+click =Bag drill
+until 150 Your bid
+click =Pass (0)
+until 600 Your turn
+repeat 4500 until Coach:
+  key Enter 1
+  frames 12
+end
+save drill-done
